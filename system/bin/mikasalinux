@@ -52,12 +52,17 @@ list() {
 
 get_rootfs_url() {
   case "$1" in
-    ubuntu) echo "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04-base-arm64.tar.gz" ;;
-    debian) echo "https://deb.debian.org/debian/dists/stable/main/installer-arm64/current/images/netboot/debian-installer/arm64/initrd.gz" ;;  # Adapt for full rootfs
+    ubuntu) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Ubuntu/ubuntu-rootfs-arm64.tar.xz" ;;
+    debian) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Debian/arm64/debian-rootfs-arm64.tar.xz" ;;
     arch) echo "https://mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz" ;;
-    fedora) echo "https://download.fedoraproject.org/pub/fedora/linux/releases/40/Everything/aarch64/os/images/pxeboot/initrd.img" ;;  # Use proper rootfs
-    kali) echo "https://http.kali.org/kali/dists/kali-rolling/main/installer-arm64/current/images/netboot/mini.iso" ;;  # Adapt
-    # Tambah URL full rootfs untuk distro lain dari sumber resmi (pastikan arm64/armhf compatible)
+    fedora) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Fedora/fedora-rootfs-arm64.tar.xz" ;;  # Gunakan AnLinux mirror
+    kali) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Kali/arm64/kali-rootfs-arm64.tar.xz" ;;
+    manjaro) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Manjaro/manjaro-rootfs-arm64.tar.xz" ;;
+    parrot) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/Parrot/arm64/parrot-rootfs-arm64.tar.gz" ;;
+    alpine) echo "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-virt-3.20.0-aarch64.tar.gz" ;;
+    opensuse) echo "https://raw.githubusercontent.com/EXALAB/AnLinux-Resources/master/Rootfs/openSUSE/opensuse-rootfs-arm64.tar.xz" ;;  # AnLinux mirror
+    void) echo "https://alpha.de.repo.voidlinux.org/live/current/void-arm64-rootfs.tar.xz" ;;
+    gentoo) echo "http://distfiles.gentoo.org/releases/arm64/autobuilds/current-stage3-arm64-hardfp.tar.xz" ;;
     *) echo "Unknown distro: $1"; exit 1 ;;
   esac
 }
