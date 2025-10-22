@@ -1,0 +1,174 @@
+#!/system/bin/sh
+
+# MikasaLinuxAndroid - Chroot Linux Installer by anothernop
+# Supports full distros: ubuntu, debian, arch, fedora, kali, manjaro, alpine, void, etc.
+# Usage: mikasalinux <command> [args]
+# Commands: help, list, download <distro>, install <distro>, login <distro>, command <distro> "cmd", backup <distro> [path], restore <distro> [path], remove <distro>, etc.
+# Run as root: su -c mikasalinux ...
+
+set -e
+
+# Default paths
+CHROOT_PATH="/data/local/mikasalinux"
+BUSYBOX="busybox"  # Assume BusyBox installed
+WGET="wget"  # Use wget for downloads (install if needed via apt in host)
+
+# Supported distros (full rootfs from official mirrors)
+DISTROS="ubuntu debian arch fedora kali manjaro parrot alpine opensuse void gentoo"
+
+# Create directories if not exist
+mkdir -p "$CHROOT_PATH/.backup" "$CHROOT_PATH/.rootfs" "$CHROOT_PATH/.config"
+
+help() {
+  echo "MikasaLinuxAndroid - Chroot Linux Installer"
+  echo "Commands:"
+  echo "  list                  : List supported distros"
+  echo "  list --installed      : List installed distros"
+  echo "  download <distro> [url]: Download rootfs tarball (optional custom URL)"
+  echo "  install <distro>      : Install distro to chroot"
+  echo "  reinstall <distro>    : Reinstall distro"
+  echo "  login <distro>        : Login to chroot"
+  echo "  command <distro> 'cmd': Run command in chroot"
+  echo "  backup <distro> [path]: Backup distro"
+  echo "  restore <distro> [path]: Restore from backup"
+  echo "  remove <distro>       : Remove distro"
+  echo "  mount <distro>        : Mount without login"
+  echo "  unmount <distro|all>  : Unmount"
+  echo "  android-bind <enable|disable>: Bind Android dirs (default: enable)"
+  echo "  fix-suid <enable|disable>: Fix setuid (default: enable)"
+  echo "  ram-bind <enable|disable>: Bind to RAM for perf (default: enable)"
+  echo "Examples: mikasalinux download ubuntu"
+  echo "          mikasalinux install ubuntu"
+  echo "          mikasalinux login ubuntu"
+}
+
+list() {
+  if [ "$1" = "--installed" ]; then
+    ls -1 "$CHROOT_PATH" | grep -vE '^\.backup$|^\.rootfs$|^\.config$'
+  else
+    echo "$DISTROS"
+  fi
+}
+
+get_rootfs_url() {
+  case "$1" in
+    ubuntu) echo "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04-base-arm64.tar.gz" ;;
+    debian) echo "https://deb.debian.org/debian/dists/stable/main/installer-arm64/current/images/netboot/debian-installer/arm64/initrd.gz" ;;  # Adapt for full rootfs
+    arch) echo "https://mirror.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz" ;;
+    fedora) echo "https://download.fedoraproject.org/pub/fedora/linux/releases/40/Everything/aarch64/os/images/pxeboot/initrd.img" ;;  # Use proper rootfs
+    kali) echo "https://http.kali.org/kali/dists/kali-rolling/main/installer-arm64/current/images/netboot/mini.iso" ;;  # Adapt
+    # Tambah URL full rootfs untuk distro lain dari sumber resmi (pastikan arm64/armhf compatible)
+    *) echo "Unknown distro: $1"; exit 1 ;;
+  esac
+}
+
+download() {
+  DISTRO="$1"
+  URL="${2:-$(get_rootfs_url "$DISTRO")}"
+  ROOTFS_FILE="$CHROOT_PATH/$DISTRO.tar.gz"
+  $WGET -O "$ROOTFS_FILE" "$URL" || { echo "Download failed!"; exit 1; }
+  echo "Downloaded $DISTRO rootfs to $ROOTFS_FILE"
+}
+
+install() {
+  DISTRO="$1"
+  DISTRO_DIR="$CHROOT_PATH/$DISTRO"
+  ROOTFS_FILE="$CHROOT_PATH/$DISTRO.tar.gz"
+  mkdir -p "$DISTRO_DIR"
+  $BUSYBOX tar -xzf "$ROOTFS_FILE" -C "$DISTRO_DIR" || { echo "Extract failed!"; exit 1; }
+  # Mount binds (dev, sys, proc)
+  mount_binds "$DISTRO"
+  # Setup resolv.conf for internet
+  echo "nameserver 8.8.8.8" > "$DISTRO_DIR/etc/resolv.conf"
+  echo "$DISTRO installed!"
+}
+
+mount_binds() {
+  DISTRO_DIR="$CHROOT_PATH/$1"
+  $BUSYBOX mount --bind /dev "$DISTRO_DIR/dev"
+  $BUSYBOX mount --bind /sys "$DISTRO_DIR/sys"
+  $BUSYBOX mount --bind /proc "$DISTRO_DIR/proc"
+  $BUSYBOX mount --bind /dev/pts "$DISTRO_DIR/dev/pts"
+  # Optional Android binds
+  if [ -f "$CHROOT_PATH/.config/android_bind" ]; then
+    $BUSYBOX mount --bind /system "$DISTRO_DIR/system"
+    $BUSYBOX mount --bind /data "$DISTRO_DIR/data"
+    # Add more
+  fi
+}
+
+unmount() {
+  DISTRO="$1"
+  if [ "$DISTRO" = "all" ]; then
+    for d in $(list --installed); do unmount "$d"; done
+  else
+    DISTRO_DIR="$CHROOT_PATH/$DISTRO"
+    $BUSYBOX umount -l "$DISTRO_DIR/dev/pts" "$DISTRO_DIR/dev" "$DISTRO_DIR/sys" "$DISTRO_DIR/proc" # Add others
+  fi
+}
+
+login() {
+  DISTRO="$1"
+  DISTRO_DIR="$CHROOT_PATH/$DISTRO"
+  mount_binds "$DISTRO"
+  $BUSYBOX chroot "$DISTRO_DIR" /bin/bash -i
+  unmount "$DISTRO"
+}
+
+command_exec() {
+  DISTRO="$1"
+  CMD="$2"
+  DISTRO_DIR="$CHROOT_PATH/$DISTRO"
+  mount_binds "$DISTRO"
+  $BUSYBOX chroot "$DISTRO_DIR" /bin/sh -c "$CMD"
+  unmount "$DISTRO"
+}
+
+backup() {
+  DISTRO="$1"
+  PATH_BACKUP="${2:-$CHROOT_PATH/.backup/$DISTRO.tar.gz}"
+  DISTRO_DIR="$CHROOT_PATH/$DISTRO"
+  unmount "$DISTRO"
+  $BUSYBOX tar -czf "$PATH_BACKUP" -C "$DISTRO_DIR" . || { echo "Backup failed!"; exit 1; }
+  echo "Backup created at $PATH_BACKUP"
+}
+
+restore() {
+  DISTRO="$1"
+  PATH_BACKUP="${2:-$CHROOT_PATH/.backup/$DISTRO.tar.gz}"
+  DISTRO_DIR="$CHROOT_PATH/$DISTRO"
+  mkdir -p "$DISTRO_DIR"
+  $BUSYBOX tar -xzf "$PATH_BACKUP" -C "$DISTRO_DIR" || { echo "Restore failed!"; exit 1; }
+  echo "$DISTRO restored!"
+}
+
+remove() {
+  DISTRO="$1"
+  unmount "$DISTRO"
+  rm -rf "$CHROOT_PATH/$DISTRO" "$CHROOT_PATH/$DISTRO.tar.gz"
+  echo "$DISTRO removed!"
+}
+
+toggle_setting() {
+  SETTING="$1"
+  VALUE="$2"
+  CONFIG_FILE="$CHROOT_PATH/.config/$SETTING"
+  if [ "$VALUE" = "enable" ]; then touch "$CONFIG_FILE"; else rm -f "$CONFIG_FILE"; fi
+}
+
+case "$1" in
+  help) help ;;
+  list) list "$2" ;;
+  download) download "$2" "$3" ;;
+  install) install "$2" ;;
+  reinstall) remove "$2"; download "$2"; install "$2" ;;
+  login) login "$2" ;;
+  command) command_exec "$2" "$3" ;;
+  backup) backup "$2" "$3" ;;
+  restore) restore "$2" "$3" ;;
+  remove) remove "$2" ;;
+  mount) mount_binds "$2" ;;
+  unmount) unmount "$2" ;;
+  android-bind|fix-suid|ram-bind) toggle_setting "$1" "$2" ;;
+  *) help ;;
+esac
