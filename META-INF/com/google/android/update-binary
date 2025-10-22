@@ -1,0 +1,14 @@
+#!/sbin/sh
+
+# Magisk module installer script
+
+ui_print() { echo "$1"; }
+
+# Extract module files
+unzip -o "$ZIPFILE" -d $MODPATH >&2
+
+# Set permissions
+set_perm_recursive $MODPATH 0 0 0755 0644
+set_perm $MODPATH/system/bin/mikasalinux 0 0 0755
+
+ui_print "MikasaLinuxAndroid installed! Run 'su -c mikasalinux help' for usage."

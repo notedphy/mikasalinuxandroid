@@ -1,0 +1,7 @@
+id=mikasalinuxandroid
+name=MikasaLinuxAndroid
+version=v1.0
+versionCode=100
+author=anothernop
+description=Systemless chroot installer for full Linux distributions on Android. Supports multiple distros with choices: download, install, login, backup, etc. Inspired by chroot-distro. Requires BusyBox Magisk module.
+minMagisk=2100
